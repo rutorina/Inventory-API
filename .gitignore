@@ -83,3 +83,7 @@ nunit-*.xml
 node_modules/
 .neon
 .env.local
+
+.gitignore.
+.env.local
+.neon
