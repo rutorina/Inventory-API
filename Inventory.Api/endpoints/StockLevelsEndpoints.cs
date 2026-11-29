@@ -1,3 +1,4 @@
+using Npgsql;
 using Inventory.Api.Data;
 using Inventory.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -132,30 +133,46 @@ public static class StockLevelsEndpoints
                     sl.ItemId == newStockLevel.ItemId && sl.LocationId == newStockLevel.LocationId
                 );
 
+                var currentQuantity = await matchingStockLevel
+                    .Select(sl => (int?)sl.Quantity)
+                    .FirstOrDefaultAsync();
+                if (WouldOverflow(currentQuantity ?? 0, newStockLevel.Quantity))
+                {
+                    return Results.BadRequest(TooMuchStock(currentQuantity ?? 0));
+                }
+
                 Task<int> AddToExistingAsync() =>
                     matchingStockLevel.ExecuteUpdateAsync(s =>
                         s.SetProperty(sl => sl.Quantity, sl => sl.Quantity + newStockLevel.Quantity)
                     );
 
-                if (await AddToExistingAsync() == 0)
+                try
                 {
-                    dbContext.StockLevels.Add(
-                        new StockLevel
+                    if (await AddToExistingAsync() == 0)
+                    {
+                        dbContext.StockLevels.Add(
+                            new StockLevel
+                            {
+                                ItemId = newStockLevel.ItemId,
+                                LocationId = newStockLevel.LocationId,
+                                Quantity = newStockLevel.Quantity,
+                            }
+                        );
+                        try
                         {
-                            ItemId = newStockLevel.ItemId,
-                            LocationId = newStockLevel.LocationId,
-                            Quantity = newStockLevel.Quantity,
+                            await dbContext.SaveChangesAsync();
                         }
-                    );
-                    try
-                    {
-                        await dbContext.SaveChangesAsync();
+                        catch (DbUpdateException)
+                        {
+                            dbContext.ChangeTracker.Clear();
+                            await AddToExistingAsync();
+                        }
                     }
-                    catch (DbUpdateException)
-                    {
-                        dbContext.ChangeTracker.Clear();
-                        await AddToExistingAsync();
-                    }
+                }
+                catch (Exception ex) when (IsOutOfRange(ex))
+                {
+                    // Another request added stock between the check above and this update
+                    return Results.BadRequest(TooMuchStock(currentQuantity ?? 0));
                 }
 
                 var stockLevel = await matchingStockLevel.AsNoTracking().FirstAsync();
@@ -243,6 +260,11 @@ public static class StockLevelsEndpoints
                     return Results.BadRequest("Insufficient stock at the source location.");
                 }
 
+                if (WouldOverflow(toStockLevel?.Quantity ?? 0, transferStockLevel.Quantity))
+                {
+                    return Results.BadRequest(TooMuchStock(toStockLevel?.Quantity ?? 0));
+                }
+
                 if (toStockLevel is null)
                 {
                     toStockLevel = new StockLevel
@@ -255,7 +277,7 @@ public static class StockLevelsEndpoints
                 }
 
                 fromStockLevel.Quantity -= transferStockLevel.Quantity;
-                toStockLevel.Quantity += transferStockLevel.Quantity;
+                toStockLevel.Quantity = checked(toStockLevel.Quantity + transferStockLevel.Quantity);
                 try
                 {
                     await dbContext.SaveChangesAsync();
@@ -280,4 +302,16 @@ public static class StockLevelsEndpoints
             }
         );
     }
+
+    // Stock quantities are stored as int; adding must never wrap around past int.MaxValue
+    private static bool WouldOverflow(int current, int added) => (long)current + added > int.MaxValue;
+
+    private static string TooMuchStock(int current) =>
+        $"A location can hold at most {int.MaxValue} of an item. It already has {current}, "
+        + $"so at most {int.MaxValue - current} more can be added.";
+
+    // Postgres "numeric value out of range" (e.g. integer overflow in an UPDATE)
+    private static bool IsOutOfRange(Exception ex) =>
+        ex is PostgresException { SqlState: PostgresErrorCodes.NumericValueOutOfRange }
+        || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.NumericValueOutOfRange };
 }
