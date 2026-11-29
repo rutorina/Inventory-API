@@ -27,9 +27,7 @@ location that still holds stock).
 
 | Items | Item details | Transfer |
 | ----- | ------------ | -------- |
-| <img width="1129" height="404" alt="image" src="https://github.com/user-attachments/assets/6a1285c9-b50d-4ae0-8c52-f5b6d32d0f6b" />
- | <img width="1128" height="685" alt="image" src="https://github.com/user-attachments/assets/36eb6d5d-07ad-4790-a63f-4dccde2abd47" />
- | <img width="1125" height="692" alt="image" src="https://github.com/user-attachments/assets/ad052fa5-6dcc-41c0-808a-3930497389b7" />
+| <img width="1129" height="404" alt="image" src="https://github.com/user-attachments/assets/6a1285c9-b50d-4ae0-8c52-f5b6d32d0f6b" /> | <img width="1128" height="685" alt="image" src="https://github.com/user-attachments/assets/36eb6d5d-07ad-4790-a63f-4dccde2abd47" /> | <img width="1125" height="692" alt="image" src="https://github.com/user-attachments/assets/ad052fa5-6dcc-41c0-808a-3930497389b7" />|
 
  ## Planned
 
